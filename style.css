@@ -322,9 +322,9 @@ textarea {
   }
 }
 
-/* Claude options */
+/* AI engine options */
 
-.claude-opts {
+.ai-opts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -912,7 +912,8 @@ body:not([data-host='claude']) .sample-only {
 
 .pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Model names with prices are long, so Thinking takes only what it needs. */
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
 }
 
@@ -976,6 +977,10 @@ body:not([data-host='claude']) .sample-only {
   .masthead {
     padding-top: 18px;
     padding-bottom: 14px;
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .brand-mark {

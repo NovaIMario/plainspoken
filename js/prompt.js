@@ -1,4 +1,4 @@
-// The instructions the Claude engine sends with the text.
+// The instructions the AI engine sends with the text.
 
 const TONE = {
   casual:
@@ -53,7 +53,7 @@ Reply with the rewritten text only, with nothing before or after it.`;
 
 /**
  * Builds the rewrite request.
- * `system` and `user` are for the Claude API; `combined` is one prompt for
+ * `system` and `user` are for the Gemini API; `combined` is one prompt for
  * the claude.ai `sample` capability, which has no system prompt.
  */
 export function buildPrompt({ text, tone = 'natural', strength = 'medium', spelling = 'keep', voice = '' }) {

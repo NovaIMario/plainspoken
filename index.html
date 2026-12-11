@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.anthropic.com; img-src 'self' data:; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://generativelanguage.googleapis.com; img-src 'self' data:; base-uri 'none'; object-src 'none'">
 <title>Plainspoken</title>
-<meta name="description" content="Paste text that sounds like a chatbot wrote it and get back plain, human writing. Runs in your browser, with an optional Claude engine.">
+<meta name="description" content="Paste text that sounds like a chatbot wrote it and get back plain, human writing. Runs in your browser, with an optional Gemini engine.">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%231F5FD1'/%3E%3Cpath fill='white' d='M12 7H21.5V8.8H19.9V21H18.1V8.8H16.3V21H14.5V14.8H12A3.9 3.9 0 0 1 12 7Z'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,7 +23,7 @@
       <p class="brand-tag">Turn text that sounds machine-made into plain, human writing.</p>
     </div>
   </div>
-  <button type="button" class="icon-btn" id="settings-btn" aria-label="Claude settings" title="Claude settings">
+  <button type="button" class="icon-btn" id="settings-btn" aria-label="Engine settings" title="Engine settings">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
   </button>
 </header><!--/masthead-->
@@ -50,7 +50,7 @@
       <span class="field-label" id="engine-label">Engine</span>
       <div class="seg" role="radiogroup" aria-labelledby="engine-label" data-setting="engine">
         <button type="button" role="radio" data-value="builtin">Built-in</button>
-        <button type="button" role="radio" data-value="claude">Claude</button>
+        <button type="button" role="radio" data-value="ai" data-ai-name>Gemini</button>
       </div>
     </div>
     <button type="button" class="btn-run" id="run-btn">
@@ -59,7 +59,7 @@
     </button>
   </section>
 
-  <section class="claude-opts" id="claude-opts" aria-label="Claude options" hidden>
+  <section class="ai-opts" id="ai-opts" aria-label="AI engine options" hidden>
     <label class="opt">
       <span class="field-label">Spelling</span>
       <select id="spelling">
@@ -71,7 +71,7 @@
     <details class="voice" id="voice-box">
       <summary><span>Write like me</span> <span class="voice-state" id="voice-state"></span></summary>
       <div class="voice-body">
-        <p class="hint">Paste a few paragraphs you wrote yourself. Claude matches your word choice and rhythm without borrowing the content.</p>
+        <p class="hint">Paste a few paragraphs you wrote yourself. <span data-ai-name>Gemini</span> matches your word choice and rhythm without borrowing the content.</p>
         <textarea id="voice" rows="5" spellcheck="false" placeholder="A sample of your own writing…" aria-label="Sample of your own writing"></textarea>
       </div>
     </details>
@@ -125,27 +125,27 @@
 </main>
 
 <footer class="site-foot">
-  <p>The built-in engine runs on this page, so your text stays in your browser. The Claude engine sends your text to Claude to rewrite it.</p>
+  <p data-ai-privacy>The built-in engine runs on this page, so your text stays in your browser. The Gemini engine sends your text to Google’s Gemini API to rewrite it. On Google’s free tier, Google may use what you send to improve its products, so don’t paste anything private.</p>
   <p>The robot score counts habits common in chatbot writing. Plenty of people write this way too, so it can’t tell you who or what wrote a text.</p>
 </footer>
 
 <dialog class="dialog" id="settings" aria-labelledby="settings-title">
   <form method="dialog" class="dialog-body">
-    <h2 class="dialog-title" id="settings-title">Claude engine</h2>
+    <h2 class="dialog-title" id="settings-title"><span data-ai-name>Gemini</span> engine</h2>
     <div class="api-only">
       <label class="stack">
-        <span class="field-label">API key</span>
-        <input type="password" id="api-key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+        <span class="field-label">Gemini API key</span>
+        <input type="password" id="api-key" autocomplete="off" spellcheck="false" placeholder="Paste your key">
       </label>
       <label class="check"><input type="checkbox" id="remember-key"> Remember the key on this device</label>
-      <p class="hint">The key stays in this browser and is only sent to api.anthropic.com. Unless you tick “Remember”, it’s forgotten when you close the tab. You can create a key in the <a href="https://platform.claude.com/" target="_blank" rel="noopener noreferrer">Claude Developer Platform</a>.</p>
+      <p class="hint">The key stays in this browser and is only sent to Google’s Gemini API. Unless you tick “Remember”, it’s forgotten when you close the tab. You can create a key in <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
       <div class="pair">
         <label class="stack">
           <span class="field-label">Model</span>
           <select id="model"></select>
         </label>
         <label class="stack">
-          <span class="field-label">Effort</span>
+          <span class="field-label">Thinking</span>
           <select id="effort">
             <option value="low">Low (fastest)</option>
             <option value="medium">Medium</option>
@@ -153,8 +153,8 @@
           </select>
         </label>
       </div>
-      <p class="hint">Prices are US dollars per million tokens in / out. After each rewrite the status line shows what it cost.</p>
-      <p class="hint">With Opus and Sonnet, refusal fallback is on: if the model declines a text, the API retries it on another Claude model.</p>
+      <p class="hint">Prices are Google’s paid rates in US dollars per million tokens in / out, and each rewrite shows its cost at those rates. A key on the free tier isn’t charged, but Google may use what you send to improve its products.</p>
+      <p class="hint">If the model you pick is busy or hits its rate limit, Gemini 3.5 Flash-Lite does the rewrite instead, and the status line says so.</p>
     </div>
     <div class="sample-only">
       <p class="hint">Here, Claude runs on your own claude.ai account. The first time you press Humanize, claude.ai asks you to allow it.</p>

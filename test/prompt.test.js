@@ -27,7 +27,7 @@ test('unknown options fall back to the defaults', () => {
   assert.match(p.system, /Keep the spelling conventions/);
 });
 
-test('the instructions avoid the habits they ask Claude to remove', () => {
+test('the instructions avoid the habits they ask the model to remove', () => {
   const { system } = buildPrompt({ text: 'x' });
   assert.ok(!system.includes('—'), 'no em dashes');
   assert.ok(!/\b(?:delve|moreover|furthermore|crucial)\b/i.test(system.replace(/Swap buzzwords[^\n]*\n/, '').replace(/Drop stock transitions[^\n]*\n/, '')));

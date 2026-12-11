@@ -23,9 +23,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Install the Anthropic SDK (used by the Claude client tests)
-        run: npm ci
-      - name: Tests (rewrite engine, robot score, diff, prompt, Claude client)
+      - name: Tests (rewrite engine, robot score, diff, prompt, Gemini and claude.ai clients)
         run: node --test
       - name: Build the site
         run: mkdir _site && cp -r index.html style.css js _site/

@@ -1,20 +1,16 @@
 // Plainspoken: page logic.
 
 import {
-  DEFAULT_MODEL,
-  EFFORTS,
   MAX_INPUT_CHARS,
-  MODELS,
   TIERS,
   cleanOutput,
   describeError,
   isCancel,
   isPermanentError,
-  loadSdk,
-  runApi,
   runSample,
   streamingView,
-} from './claude.js';
+} from './ai.js';
+import { DEFAULT_MODEL, EFFORTS, MODELS, priceFor, runGemini } from './gemini.js';
 import { diffTexts } from './diff.js';
 import { EXAMPLE } from './example.js';
 import { STRENGTHS, TONES, humanize } from './humanize.js';
@@ -45,7 +41,7 @@ const els = {
   tabChanges: $('tab-changes'),
   example: $('example-btn'),
   clear: $('clear-btn'),
-  claudeOpts: $('claude-opts'),
+  aiOpts: $('ai-opts'),
   spelling: $('spelling'),
   voice: $('voice'),
   voiceState: $('voice-state'),
@@ -94,7 +90,7 @@ function save(key, value, kind = 'local') {
   }
 }
 
-const ENGINES = ['builtin', 'claude'];
+const ENGINES = ['builtin', 'ai'];
 const SPELLINGS = ['keep', 'us', 'uk'];
 const TIER_LABELS = { quick: 'Quick', default: 'Balanced', complex: 'Most capable' };
 
@@ -109,7 +105,8 @@ function readSettings() {
   return {
     tone: pick(saved.tone, TONES, 'natural'),
     strength: pick(saved.strength, STRENGTHS, 'medium'),
-    engine: pick(saved.engine, ENGINES, null),
+    // The AI engine was saved as 'claude' before the site moved to Gemini.
+    engine: pick(saved.engine === 'claude' ? 'ai' : saved.engine, ENGINES, null),
     spelling: pick(saved.spelling, SPELLINGS, 'keep'),
     model: pick(saved.model, Object.keys(MODELS), DEFAULT_MODEL),
     effort: pick(saved.effort, EFFORTS, 'low'),
@@ -121,16 +118,22 @@ function readSettings() {
 const settings = readSettings();
 const writeSettings = () => save('settings', JSON.stringify(settings));
 
-// The API key lives in session storage unless the person asks to remember it.
+// The Gemini API key lives in session storage unless the person asks to
+// remember it.
 const apiKey = {
-  get: () => load('key', 'session') ?? load('key') ?? '',
-  remembered: () => Boolean(load('key')),
+  get: () => load('gemini-key', 'session') ?? load('gemini-key') ?? '',
+  remembered: () => Boolean(load('gemini-key')),
   set(value, remember) {
-    save('key', null);
-    save('key', null, 'session');
-    if (value) save('key', value, remember ? 'local' : 'session');
+    save('gemini-key', null);
+    save('gemini-key', null, 'session');
+    if (value) save('gemini-key', value, remember ? 'local' : 'session');
   },
 };
+
+// This slot held a Claude API key before the site moved to Gemini. Nothing
+// reads it now, so don't leave the secret lying around.
+save('key', null);
+save('key', null, 'session');
 
 // ---------------------------------------------------------------- host
 // Inside a claude.ai artifact, Claude runs on the viewer's own account.
@@ -146,17 +149,20 @@ host.samplePromise = host.inClaude
       .catch(() => null)
   : Promise.resolve(null);
 
-if (!settings.engine) settings.engine = host.inClaude || apiKey.get() ? 'claude' : 'builtin';
+// The AI engine: Gemini on the website, Claude inside claude.ai.
+const AI_NAME = host.inClaude ? 'Claude' : 'Gemini';
 
-const engine = () => (settings.engine === 'claude' && !host.blocked ? 'claude' : 'builtin');
+if (!settings.engine) settings.engine = host.inClaude || apiKey.get() ? 'ai' : 'builtin';
+
+const engine = () => (settings.engine === 'ai' && !host.blocked ? 'ai' : 'builtin');
 
 // ---------------------------------------------------------------- state
 
 const state = {
   variant: 0,
-  results: { builtin: null, claude: null },
+  results: { builtin: null, ai: null },
   view: 'result',
-  job: null, // a Claude rewrite in progress
+  job: null, // an AI rewrite in progress
   message: null, // a one-off status line: {text, tone, action}
   analysis: null,
 };
@@ -164,15 +170,15 @@ const state = {
 const shownResult = () => state.results[engine()];
 
 function settingsKey(kind) {
-  return kind === 'claude'
+  return kind === 'ai'
     ? JSON.stringify([settings.tone, settings.strength, settings.spelling, settings.voice.trim()])
     : JSON.stringify([settings.tone, settings.strength]);
 }
 
-// A Claude rewrite also depends on the model. Switching model doesn't make the
+// An AI rewrite also depends on the model. Switching model doesn't make the
 // last rewrite out of date, but it does make a new call worth paying for.
-function claudeRunKey() {
-  return JSON.stringify([settingsKey('claude'), host.inClaude ? settings.tier : [settings.model, settings.effort]]);
+function aiRunKey() {
+  return JSON.stringify([settingsKey('ai'), host.inClaude ? settings.tier : [settings.model, settings.effort]]);
 }
 
 // ---------------------------------------------------------------- helpers
@@ -382,8 +388,8 @@ function runBuiltin() {
 }
 
 function anotherVersion() {
-  if (engine() === 'claude') {
-    runClaude({ fresh: true });
+  if (engine() === 'ai') {
+    runAi({ fresh: true });
     return;
   }
   const before = state.results.builtin?.text;
@@ -395,10 +401,10 @@ function anotherVersion() {
       return;
     }
   }
-  setStatus('The built-in engine has no other wording for this text. Try the Claude engine.');
+  setStatus(`The built-in engine has no other wording for this text. Try the ${AI_NAME} engine.`);
 }
 
-async function runClaude({ fresh = false } = {}) {
+async function runAi({ fresh = false } = {}) {
   const input = els.input.value;
   if (!input.trim()) {
     setStatus('Paste some text into the draft first.');
@@ -407,13 +413,13 @@ async function runClaude({ fresh = false } = {}) {
   }
   if (input.length > MAX_INPUT_CHARS) {
     setStatus(
-      `That’s ${input.length.toLocaleString()} characters. The Claude engine takes up to ${MAX_INPUT_CHARS.toLocaleString()} at a time, so try a shorter piece or the built-in engine.`,
+      `That’s ${input.length.toLocaleString()} characters. The ${AI_NAME} engine takes up to ${MAX_INPUT_CHARS.toLocaleString()} at a time, so try a shorter piece or the built-in engine.`,
       { tone: 'error' },
     );
     return;
   }
   if (!host.inClaude && !apiKey.get()) {
-    openSettings('Add your Claude API key to use the Claude engine.');
+    openSettings('Add your Gemini API key to use the Gemini engine.');
     return;
   }
 
@@ -424,9 +430,9 @@ async function runClaude({ fresh = false } = {}) {
     spelling: settings.spelling,
     voice: settings.voice,
   });
-  const key = settingsKey('claude');
-  const runKey = claudeRunKey();
-  const job = { controller: new AbortController(), text: '', phase: 'Waiting for Claude…' };
+  const key = settingsKey('ai');
+  const runKey = aiRunKey();
+  const job = { controller: new AbortController(), text: '', phase: `Waiting for ${AI_NAME}…` };
   const { signal } = job.controller;
   state.job = job;
   state.message = null;
@@ -437,7 +443,7 @@ async function runClaude({ fresh = false } = {}) {
   const onText = (text) => {
     if (state.job !== job) return;
     job.text = text;
-    job.phase = 'Claude is writing…';
+    job.phase = `${AI_NAME} is writing…`;
     renderOutput();
     renderStatus();
   };
@@ -458,62 +464,64 @@ async function runClaude({ fresh = false } = {}) {
       res = await runSample(sample, prompt, { signal, tier: settings.tier, fresh, onText });
       note = 'Rewritten by Claude on your claude.ai account';
     } else {
-      job.phase = 'Loading the Claude SDK…';
-      renderStatus();
-      const sdk = await loadSdk();
-      if (signal.aborted) throw fail('cancelled');
-      job.phase = 'Waiting for Claude…';
-      renderStatus();
-      res = await runApi({
-        sdk,
+      res = await runGemini({
         apiKey: apiKey.get(),
         model: settings.model,
         effort: settings.effort,
         prompt,
         signal,
         onText,
+        onRetry: (phase) => {
+          if (state.job !== job) return;
+          job.phase = phase;
+          renderStatus();
+        },
       });
-      note = `Rewritten by ${MODELS[res.model].label} · ${costLabel(res.cost)}`;
+      note = `Rewritten by ${MODELS[res.model].label}`;
+      if (res.fallback) note += ` (${res.fallback})`;
+      note += ` · ${costLabel(res.cost)} at paid rates`;
     }
     const text = cleanOutput(res.text, input);
     if (!text) throw fail('empty_completion');
     if (res.truncated) note += ' · cut short at the length limit';
-    // Only a finished rewrite gets a runKey, so a partial one can always be redone.
-    state.results.claude = { input, text, engine: 'claude', key, runKey, note };
+    // Only a finished rewrite by the chosen model gets a runKey, so a partial
+    // one, or one the fallback model wrote, can always be redone.
+    const asked = !res.requested || res.model === res.requested;
+    state.results.ai = { input, text, engine: 'ai', key, runKey: asked ? runKey : undefined, note };
   } catch (err) {
-    if (state.job === job) handleClaudeError(err, job, input, key);
+    if (state.job === job) handleAiError(err, job, input, key);
   } finally {
     if (state.job === job) state.job = null;
     render();
   }
 }
 
-function handleClaudeError(err, job, input, key) {
+function handleAiError(err, job, input, key) {
   if (isCancel(err)) {
     state.message = { text: 'Stopped.' };
     return;
   }
   if (isPermanentError(err)) {
-    host.blocked = describeError(err);
+    host.blocked = describeError(err, AI_NAME);
     state.message = { text: host.blocked, tone: 'error' };
     renderSegs();
     renderEngine();
     runBuiltin();
     return;
   }
-  // After a dropped connection, keep what Claude had written, marked as such.
-  // A refusal withdraws the partial answer instead.
-  const partial = err?.code === 'refused' ? '' : (err?.text ?? job.text ?? '');
+  // After a dropped connection, keep what had been written, marked as such.
+  // A refusal or a safety block withdraws the partial answer instead.
+  const partial = err?.code === 'refused' || err?.code === 'blocked' ? '' : (err?.text ?? job.text ?? '');
   if (partial.trim()) {
-    state.results.claude = {
+    state.results.ai = {
       input,
       text: cleanOutput(partial, input),
-      engine: 'claude',
+      engine: 'ai',
       key,
       note: 'Interrupted partway',
     };
   }
-  state.message = { text: describeError(err), tone: 'error' };
+  state.message = { text: describeError(err, AI_NAME), tone: 'error' };
 }
 
 function stop() {
@@ -530,13 +538,13 @@ function humanizeClicked() {
     els.input.focus();
     return;
   }
-  if (engine() === 'claude') {
-    const last = state.results.claude;
-    if (last?.runKey === claudeRunKey() && last.input === els.input.value) {
-      setStatus('Already up to date, so Claude wasn’t called again. For a different rewrite, press Another version.');
+  if (engine() === 'ai') {
+    const last = state.results.ai;
+    if (last?.runKey === aiRunKey() && last.input === els.input.value) {
+      setStatus(`Already up to date, so ${AI_NAME} wasn’t called again. For a different rewrite, press Another version.`);
       return;
     }
-    runClaude();
+    runAi();
     return;
   }
   state.message = null;
@@ -575,7 +583,7 @@ function renderOutput() {
   const r = shownResult();
   if (!r) {
     let hint = 'Your rewrite will appear here.';
-    if (els.input.value.trim() && engine() === 'claude') hint = 'Press Humanize and Claude will rewrite your draft here.';
+    if (els.input.value.trim() && engine() === 'ai') hint = `Press Humanize and ${AI_NAME} will rewrite your draft here.`;
     out.replaceChildren(el('span', 'placeholder', hint));
     return;
   }
@@ -654,7 +662,7 @@ function renderStatus() {
     return;
   }
   let text = r.note;
-  if (r.engine === 'claude' && (r.input !== els.input.value || r.key !== settingsKey('claude'))) {
+  if (r.engine === 'ai' && (r.input !== els.input.value || r.key !== settingsKey('ai'))) {
     text += '. Out of date: press Humanize to update.';
   } else if (r.input.trim() === r.text.trim()) {
     text += ' · no changes';
@@ -722,9 +730,9 @@ function renderSegs() {
       btn.tabIndex = on ? 0 : -1;
     }
   }
-  const claudeBtn = document.querySelector('.seg[data-setting="engine"] [data-value="claude"]');
-  claudeBtn.disabled = Boolean(host.blocked);
-  claudeBtn.title = host.blocked;
+  const aiBtn = document.querySelector('.seg[data-setting="engine"] [data-value="ai"]');
+  aiBtn.disabled = Boolean(host.blocked);
+  aiBtn.title = host.blocked;
 }
 
 function settingsLink(label) {
@@ -735,13 +743,13 @@ function settingsLink(label) {
 }
 
 function renderEngine() {
-  els.claudeOpts.hidden = engine() !== 'claude';
+  els.aiOpts.hidden = engine() !== 'ai';
   if (host.inClaude) {
     els.engineNote.replaceChildren('Runs on your claude.ai account · ', settingsLink(`Model: ${TIER_LABELS[settings.tier]}`));
   } else if (apiKey.get()) {
-    els.engineNote.replaceChildren(`${MODELS[settings.model].label}, ${settings.effort} effort · `, settingsLink('Settings'));
+    els.engineNote.replaceChildren(`${MODELS[settings.model].label}, ${settings.effort} thinking · `, settingsLink('Settings'));
   } else {
-    els.engineNote.replaceChildren('Needs your Claude API key · ', settingsLink('Add key'));
+    els.engineNote.replaceChildren('Needs your Gemini API key · ', settingsLink('Add key'));
   }
   els.voiceState.textContent = settings.voice.trim() ? 'On' : '';
 }
@@ -761,7 +769,7 @@ function choose(key, value) {
 }
 
 function chooseEngine(value) {
-  if (value === 'claude' && host.blocked) return;
+  if (value === 'ai' && host.blocked) return;
   if (settings.engine === value) return;
   settings.engine = value;
   writeSettings();
@@ -805,7 +813,7 @@ function closeSettings() {
     settings.effort = EFFORTS.includes(els.effort.value) ? els.effort.value : 'low';
   }
   writeSettings();
-  if (!host.inClaude && settings.engine === 'claude' && apiKey.get() && state.message?.text?.startsWith('Add your')) {
+  if (!host.inClaude && settings.engine === 'ai' && apiKey.get() && state.message?.text?.startsWith('Add your')) {
     state.message = null;
   }
   renderEngine();
@@ -837,7 +845,7 @@ function bind() {
     });
   }
 
-  // The button turns into Stop while Claude works, so a double-click or a held
+  // The button turns into Stop while the AI works, so a double-click or a held
   // key would start a call and cancel it straight away.
   els.run.addEventListener('click', (e) => {
     if (e.detail > 1) return;
@@ -928,7 +936,8 @@ function init() {
   document.body.dataset.host = host.inClaude ? 'claude' : 'web';
   els.model.replaceChildren(
     ...Object.entries(MODELS).map(([id, m]) => {
-      const option = el('option', '', `${m.label} ($${m.input} / $${m.output})`);
+      const price = priceFor(id);
+      const option = el('option', '', `${m.label} ($${price.input.toFixed(2)} / $${price.output.toFixed(2)})`);
       option.value = id;
       return option;
     }),

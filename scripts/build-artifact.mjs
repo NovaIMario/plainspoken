@@ -28,6 +28,17 @@ const masthead = /<header class="masthead">([\s\S]*?)<\/header><!--\/masthead-->
 if (!masthead.test(body)) throw new Error('index.html: no masthead to swap');
 body = body.replace(masthead, '<claude-header class="masthead">$1</claude-header>');
 
+// On claude.ai the AI engine is Claude, on the viewer's own account.
+const names = /(<[^>]*\bdata-ai-name\b[^>]*>)Gemini(?=<)/g;
+if ((body.match(names) ?? []).length < 3) throw new Error('index.html: expected 3 data-ai-name labels');
+body = body.replace(names, '$1Claude');
+const privacy = /<p data-ai-privacy>[\s\S]*?<\/p>/;
+if (!privacy.test(body)) throw new Error('index.html: no data-ai-privacy note');
+body = body.replace(
+  privacy,
+  '<p data-ai-privacy>The built-in engine runs on this page, so your text stays in your browser. The Claude engine sends your text to Claude to rewrite it.</p>',
+);
+
 const page = [
   title,
   // The side gutters use max(16px, env(safe-area-inset-*)), so the page can run edge to edge.

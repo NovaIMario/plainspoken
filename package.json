@@ -5,8 +5,5 @@
   "scripts": {
     "test": "node --test",
     "build:artifact": "node scripts/build-artifact.mjs"
-  },
-  "devDependencies": {
-    "@anthropic-ai/sdk": "1.14.0"
   }
 }
