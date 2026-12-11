@@ -169,6 +169,12 @@ function settingsKey(kind) {
     : JSON.stringify([settings.tone, settings.strength]);
 }
 
+// A Claude rewrite also depends on the model. Switching model doesn't make the
+// last rewrite out of date, but it does make a new call worth paying for.
+function claudeRunKey() {
+  return JSON.stringify([settingsKey('claude'), host.inClaude ? settings.tier : [settings.model, settings.effort]]);
+}
+
 // ---------------------------------------------------------------- helpers
 
 function el(tag, className, text) {
@@ -419,6 +425,7 @@ async function runClaude({ fresh = false } = {}) {
     voice: settings.voice,
   });
   const key = settingsKey('claude');
+  const runKey = claudeRunKey();
   const job = { controller: new AbortController(), text: '', phase: 'Waiting for Claude…' };
   const { signal } = job.controller;
   state.job = job;
@@ -471,7 +478,8 @@ async function runClaude({ fresh = false } = {}) {
     const text = cleanOutput(res.text, input);
     if (!text) throw fail('empty_completion');
     if (res.truncated) note += ' · cut short at the length limit';
-    state.results.claude = { input, text, engine: 'claude', key, note };
+    // Only a finished rewrite gets a runKey, so a partial one can always be redone.
+    state.results.claude = { input, text, engine: 'claude', key, runKey, note };
   } catch (err) {
     if (state.job === job) handleClaudeError(err, job, input, key);
   } finally {
@@ -523,6 +531,11 @@ function humanizeClicked() {
     return;
   }
   if (engine() === 'claude') {
+    const last = state.results.claude;
+    if (last?.runKey === claudeRunKey() && last.input === els.input.value) {
+      setStatus('Already up to date, so Claude wasn’t called again. For a different rewrite, press Another version.');
+      return;
+    }
     runClaude();
     return;
   }
@@ -824,7 +837,15 @@ function bind() {
     });
   }
 
-  els.run.addEventListener('click', humanizeClicked);
+  // The button turns into Stop while Claude works, so a double-click or a held
+  // key would start a call and cancel it straight away.
+  els.run.addEventListener('click', (e) => {
+    if (e.detail > 1) return;
+    humanizeClicked();
+  });
+  els.run.addEventListener('keydown', (e) => {
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+  });
   els.again.addEventListener('click', anotherVersion);
   els.copy.addEventListener('click', copyResult);
   els.example.addEventListener('click', () => replaceDraft(EXAMPLE, 'Example loaded.'));
@@ -875,7 +896,7 @@ function bind() {
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
-      humanizeClicked();
+      if (!e.repeat) humanizeClicked();
     } else if (e.key === 'Escape' && state.job && !els.dialog.open) {
       stop();
     }
