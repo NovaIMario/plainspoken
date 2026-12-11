@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.anthropic.com; img-src 'self' data:; base-uri 'none'; object-src 'none'">
+<title>Plainspoken</title>
+<meta name="description" content="Paste text that sounds like a chatbot wrote it and get back plain, human writing. Runs in your browser, with an optional Claude engine.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%231F5FD1'/%3E%3Cpath fill='white' d='M12 7H21.5V8.8H19.9V21H18.1V8.8H16.3V21H14.5V14.8H12A3.9 3.9 0 0 1 12 7Z'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header class="masthead">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7"/><path d="M12 7H21.5V8.8H19.9V21H18.1V8.8H16.3V21H14.5V14.8H12A3.9 3.9 0 0 1 12 7Z"/></svg>
+    <div class="brand-text">
+      <h1 class="brand-name">Plainspoken</h1>
+      <p class="brand-tag">Turn text that sounds machine-made into plain, human writing.</p>
+    </div>
+  </div>
+  <button type="button" class="icon-btn" id="settings-btn" aria-label="Claude settings" title="Claude settings">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
+  </button>
+</header><!--/masthead-->
+
+<main class="app">
+  <section class="toolbar" aria-label="Rewrite options">
+    <div class="field">
+      <span class="field-label" id="tone-label">Tone</span>
+      <div class="seg" role="radiogroup" aria-labelledby="tone-label" data-setting="tone">
+        <button type="button" role="radio" data-value="casual">Casual</button>
+        <button type="button" role="radio" data-value="natural">Natural</button>
+        <button type="button" role="radio" data-value="professional">Professional</button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="field-label" id="strength-label">Strength</span>
+      <div class="seg" role="radiogroup" aria-labelledby="strength-label" data-setting="strength">
+        <button type="button" role="radio" data-value="light">Light</button>
+        <button type="button" role="radio" data-value="medium">Medium</button>
+        <button type="button" role="radio" data-value="strong">Strong</button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="field-label" id="engine-label">Engine</span>
+      <div class="seg" role="radiogroup" aria-labelledby="engine-label" data-setting="engine">
+        <button type="button" role="radio" data-value="builtin">Built-in</button>
+        <button type="button" role="radio" data-value="claude">Claude</button>
+      </div>
+    </div>
+    <button type="button" class="btn-run" id="run-btn">
+      <span class="run-label" id="run-label">Humanize</span>
+      <kbd class="kbd" id="run-kbd" aria-hidden="true">Ctrl ↵</kbd>
+    </button>
+  </section>
+
+  <section class="claude-opts" id="claude-opts" aria-label="Claude options" hidden>
+    <label class="opt">
+      <span class="field-label">Spelling</span>
+      <select id="spelling">
+        <option value="keep">Keep as written</option>
+        <option value="us">American</option>
+        <option value="uk">British</option>
+      </select>
+    </label>
+    <details class="voice" id="voice-box">
+      <summary><span>Write like me</span> <span class="voice-state" id="voice-state"></span></summary>
+      <div class="voice-body">
+        <p class="hint">Paste a few paragraphs you wrote yourself. Claude matches your word choice and rhythm without borrowing the content.</p>
+        <textarea id="voice" rows="5" spellcheck="false" placeholder="A sample of your own writing…" aria-label="Sample of your own writing"></textarea>
+      </div>
+    </details>
+    <p class="engine-note" id="engine-note"></p>
+  </section>
+
+  <div class="desk">
+    <section class="sheet sheet-in" aria-labelledby="in-title">
+      <header class="sheet-head">
+        <h2 class="sheet-title" id="in-title">Draft</h2>
+        <div class="sheet-tools">
+          <button type="button" class="text-btn" id="example-btn">Example</button>
+          <button type="button" class="text-btn" id="clear-btn">Clear</button>
+        </div>
+      </header>
+      <div class="editor" id="editor">
+        <div class="backdrop" id="backdrop" aria-hidden="true"></div>
+        <textarea id="input" class="editor-input" spellcheck="false" autocomplete="off" placeholder="Paste text that sounds like a chatbot wrote it…" aria-label="Text to rewrite" aria-describedby="in-count in-score"></textarea>
+      </div>
+      <footer class="sheet-foot">
+        <span class="count" id="in-count"></span>
+        <span class="score" id="in-score" hidden></span>
+      </footer>
+      <div class="habits" id="habits" hidden>
+        <h3 class="habits-title">What gives it away</h3>
+        <ul class="habit-list" id="habit-list"></ul>
+        <ul class="habit-notes" id="habit-notes"></ul>
+      </div>
+    </section>
+
+    <section class="sheet sheet-out" aria-labelledby="out-title">
+      <header class="sheet-head">
+        <h2 class="sheet-title" id="out-title">Rewrite</h2>
+        <div class="tabs" role="tablist" aria-label="Rewrite view">
+          <button type="button" role="tab" id="tab-result" aria-controls="output" aria-selected="true">Result</button>
+          <button type="button" role="tab" id="tab-changes" aria-controls="output" aria-selected="false" tabindex="-1">Changes</button>
+        </div>
+      </header>
+      <div class="output" id="output" role="tabpanel" aria-labelledby="tab-result" tabindex="0"></div>
+      <footer class="sheet-foot">
+        <span class="count" id="out-count"></span>
+        <span class="score" id="out-score" hidden></span>
+      </footer>
+      <div class="actions">
+        <button type="button" class="btn" id="copy-btn" disabled>Copy</button>
+        <button type="button" class="btn" id="again-btn" disabled>Another version</button>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <p>The built-in engine runs on this page, so your text stays in your browser. The Claude engine sends your text to Claude to rewrite it.</p>
+  <p>The robot score counts habits common in chatbot writing. Plenty of people write this way too, so it can’t tell you who or what wrote a text.</p>
+</footer>
+
+<dialog class="dialog" id="settings" aria-labelledby="settings-title">
+  <form method="dialog" class="dialog-body">
+    <h2 class="dialog-title" id="settings-title">Claude engine</h2>
+    <div class="api-only">
+      <label class="stack">
+        <span class="field-label">API key</span>
+        <input type="password" id="api-key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+      </label>
+      <label class="check"><input type="checkbox" id="remember-key"> Remember the key on this device</label>
+      <p class="hint">The key stays in this browser and is only sent to api.anthropic.com. Unless you tick “Remember”, it’s forgotten when you close the tab. You can create a key in the <a href="https://platform.claude.com/" target="_blank" rel="noopener noreferrer">Claude Developer Platform</a>.</p>
+      <div class="pair">
+        <label class="stack">
+          <span class="field-label">Model</span>
+          <select id="model"></select>
+        </label>
+        <label class="stack">
+          <span class="field-label">Effort</span>
+          <select id="effort">
+            <option value="low">Low (fastest)</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint">Prices are US dollars per million tokens in / out. After each rewrite the status line shows what it cost.</p>
+      <p class="hint">With Opus and Sonnet, refusal fallback is on: if the model declines a text, the API retries it on another Claude model.</p>
+    </div>
+    <div class="sample-only">
+      <p class="hint">Here, Claude runs on your own claude.ai account. The first time you press Humanize, claude.ai asks you to allow it.</p>
+      <label class="stack">
+        <span class="field-label">Model</span>
+        <select id="tier">
+          <option value="quick">Quick</option>
+          <option value="default">Balanced</option>
+          <option value="complex">Most capable</option>
+        </select>
+      </label>
+      <p class="hint" id="sample-state"></p>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="forget-key">Forget key</button>
+      <button type="submit" class="btn-run" value="done">Done</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>
